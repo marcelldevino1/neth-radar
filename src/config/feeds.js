@@ -15,10 +15,18 @@ export const RSS_FEEDS = [
   { name: 'The Verge', url: 'https://www.theverge.com/rss/index.xml' },
   { name: 'Ars Technica', url: 'https://feeds.arstechnica.com/arstechnica/index' },
 
-  // Teknologi, Digital & Bisnis Indonesia
+  // Teknologi & Bisnis Digital Indonesia
   { name: 'Kompas Tekno', url: 'https://tekno.kompas.com/rss' },
   { name: 'CNN Indonesia Teknologi', url: 'https://www.cnnindonesia.com/teknologi/rss' },
   { name: 'CNBC Indonesia Tech', url: 'https://www.cnbcindonesia.com/tech/rss' },
   { name: 'DailySocial ID', url: 'https://dailysocial.id/feed' },
   { name: 'Detik Inet', url: 'https://inet.detik.com/rss' },
+
+  // Berita Nasional, Politik, Lalu Lintas & Peristiwa Warga Indonesia
+  { name: 'CNN Indonesia Nasional', url: 'https://www.cnnindonesia.com/nasional/rss' },
+  { name: 'Detik News', url: 'https://news.detik.com/rss' },
+  { name: 'Kompas Nasional', url: 'https://nasional.kompas.com/rss' },
+  { name: 'Kompas Megapolitan', url: 'https://megapolitan.kompas.com/rss' },
+  { name: 'Antara News Terkini', url: 'https://www.antaranews.com/rss/terkini.xml' },
+  { name: 'Tempo Nasional', url: 'https://rss.tempo.co/nasional' },
 ];

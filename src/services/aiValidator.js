@@ -1,4 +1,6 @@
-﻿const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+﻿import { fetchOgImage } from './rssFetcher.js';
+
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 
 export async function validateAndSummarizeBatch(candidates, recentSent = []) {
@@ -11,29 +13,31 @@ export async function validateAndSummarizeBatch(candidates, recentSent = []) {
   const prompt = `Kamu adalah editor & kurator utama untuk channel Telegram "Neth Radar - Info & Outage".
 
 TUGAS UTAMA:
-Evaluasi daftar kandidat berita di bawah ini dan pilih HANYA berita yang benar-benar penting, aktual, dan layak dibaca oleh tim IT, e-commerce, dan operasional bisnis digital.
+Evaluasi daftar kandidat berita di bawah ini dan pilih HANYA berita yang penting, aktual, dan berdampak nyata bagi masyarakat maupun operasional bisnis/IT di Indonesia.
 
 KATEGORI YANG VALID (pilih salah satu untuk field "category"):
-1. "OUTAGE" -> Gangguan layanan besar (Cloudflare, AWS, Meta/WhatsApp/IG, Google, GitHub, OpenAI, Marketplace Shopee/TikTok/Tokopedia, Bank/Payment Gateway, ISP besar). ABAIKAN pemeliharaan terjadwal (Scheduled Maintenance) rutin datacenter kecil.
+1. "OUTAGE" -> Gangguan layanan besar (Cloudflare, AWS, Meta/WhatsApp/IG, Google, GitHub, OpenAI, Marketplace Shopee/TikTok/Tokopedia, Bank/Payment Gateway, ISP besar). ABAIKAN maintenance rutin datacenter kecil.
 2. "CYBER" -> Serangan siber, kebocoran data (data breach), ransomware, atau kerentanan keamanan kritis.
-3. "AI & TECH" -> Rilis model AI baru, pembaruan besar software/platform developer, gadget/infrastruktur IT penting.
-4. "DIGITAL" -> Kebijakan baru e-commerce/marketplace, regulasi digital/komdigi, perubahan algoritma/aturan iklan (Meta Ads/TikTok), tren ekonomi digital.
+3. "AI & TECH" -> Rilis model AI baru, pembaruan besar software/platform developer, infrastruktur IT penting.
+4. "DIGITAL" -> Kebijakan baru e-commerce/marketplace, regulasi digital/komdigi, aturan iklan digital, tren ekonomi digital.
+5. "NASIONAL" -> Berita politik penting, kebijakan pemerintah/undang-undang, ekonomi nasional, keputusan publik berdampak luas di Indonesia.
+6. "LALIN & WARGA" -> Info lalu lintas utama (rekayasa lalin, penutupan jalan/tol, demo besar, gangguan KRL/TransJakarta), cuaca ekstrem/bencana alam, atau peristiwa penting warga di Indonesia.
 
-ATURAN ANTI-SPAM & ANTI-DUPLIKAT (SANGAT KETAT):
-Berikut adalah daftar 20 berita yang SUDAH terkirim ke channel baru-baru ini:
+ATURAN ANTI-SPAM & FILTER KUALITAS (SANGAT KETAT):
+Berikut adalah daftar 25 berita yang SUDAH terkirim ke channel baru-baru ini:
 ${recentTitlesText}
 
-- TOLAK kandidat jika inti peristiwanya SAMA dengan salah satu berita di daftar di atas, meskipun judul atau medianya berbeda (contoh: jika sudah ada berita tentang WhatsApp/Meta down hari ini, tolak semua berita lain tentang WhatsApp/Facebook/Instagram error dari media lain).
-- Dalam batch ini sendiri, jika ada beberapa kandidat yang membahas peristiwa yang sama, pilih HANYA 1 kandidat dengan sumber terbaik dan tolak sisanya.
-- Tolak berita clickbait, gosip selebritas, promo belanja receh, atau artikel opini ringan.
+- TOLAK kandidat jika inti peristiwanya SAMA dengan salah satu berita di daftar di atas, meskipun judul atau medianya berbeda.
+- Dalam batch ini sendiri, jika ada beberapa kandidat yang membahas peristiwa yang sama, pilih HANYA 1 kandidat dengan sumber paling kredibel dan tolak sisanya.
+- TOLAK keras berita gosip artis/selebritas, infotainment, ramalan zodiak, kriminal lokal berskala sangat kecil tanpa dampak publik luas, atau clickbait.
 
 FORMAT OUTPUT (WAJIB JSON ARRAY VALID TANPA MARKDOWN \`\`\`):
 [
   {
     "index": 0,
-    "category": "AI & TECH",
+    "category": "NASIONAL",
     "title": "Judul ringkas & jelas dalam Bahasa Indonesia (maks 10 kata)",
-    "summary": "Ringkasan padat 2-3 kalimat dalam Bahasa Indonesia yang menjelaskan apa yang terjadi dan dampaknya."
+    "summary": "Ringkasan padat 2-3 kalimat dalam Bahasa Indonesia yang menjelaskan inti kejadian, lokasi (jika ada), dan dampaknya."
   }
 ]
 
@@ -81,15 +85,25 @@ ${JSON.stringify(
 
     if (!Array.isArray(parsed)) return [];
 
-    return parsed
-      .filter((item) => typeof item.index === 'number' && candidates[item.index])
-      .map((item) => ({
-        category: item.category || 'INFO',
-        title: item.title,
-        summary: item.summary,
-        source: candidates[item.index].source,
-        link: candidates[item.index].link,
-      }));
+    const validItems = parsed.filter(
+      (item) => typeof item.index === 'number' && candidates[item.index]
+    );
+
+    // Lengkapi gambar dari og:image hanya untuk artikel yang lolos kurasi
+    return await Promise.all(
+      validItems.map(async (item) => {
+        const original = candidates[item.index];
+        const imageUrl = original.imageUrl || (await fetchOgImage(original.link));
+        return {
+          category: item.category || 'INFO',
+          title: item.title,
+          summary: item.summary,
+          source: original.source,
+          link: original.link,
+          imageUrl,
+        };
+      })
+    );
   } finally {
     clearTimeout(timeout);
   }

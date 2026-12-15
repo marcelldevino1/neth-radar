@@ -20,7 +20,7 @@ async function runRadarCycle() {
 
   try {
     console.log(`[${getTimeStr()}] Memeriksa sumber berita RSS...`);
-    const candidates = await fetchNewCandidates(20);
+    const candidates = await fetchNewCandidates(25);
 
     if (!candidates.length) {
       console.log(`[${getTimeStr()}] Tidak ada artikel baru yang belum diperiksa.`);
@@ -28,7 +28,7 @@ async function runRadarCycle() {
     }
 
     console.log(`[AI] Memvalidasi ${candidates.length} kandidat berita dalam 1 batch...`);
-    const recentSent = getRecentSentArticles(20);
+    const recentSent = getRecentSentArticles(25);
     const approvedArticles = await validateAndSummarizeBatch(candidates, recentSent);
 
     if (!approvedArticles.length) {
