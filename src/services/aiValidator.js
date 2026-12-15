@@ -48,6 +48,7 @@ ${JSON.stringify(
   candidates.map((c, idx) => ({
     index: idx,
     source: c.source,
+    publishedAt: c.publishedAt,
     title: c.title,
     snippet: c.snippet,
   }))
@@ -89,7 +90,6 @@ ${JSON.stringify(
       (item) => typeof item.index === 'number' && candidates[item.index]
     );
 
-    // Lengkapi gambar dari og:image hanya untuk artikel yang lolos kurasi
     return await Promise.all(
       validItems.map(async (item) => {
         const original = candidates[item.index];
@@ -99,6 +99,7 @@ ${JSON.stringify(
           title: item.title,
           summary: item.summary,
           source: original.source,
+          publishedAt: original.publishedAt,
           link: original.link,
           imageUrl,
         };

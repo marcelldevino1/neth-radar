@@ -2,10 +2,13 @@
 import { RSS_FEEDS } from '../config/feeds.js';
 import { isLinkSeen, markLinksSeen } from '../db/database.js';
 
+const MAX_AGE_HOURS = 72; // Tolak otomatis berita yang lebih tua dari 72 jam
+
 const parser = new Parser({
   timeout: 12000,
   headers: {
-    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+    'User-Agent':
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
   },
   customFields: {
     item: [
@@ -15,24 +18,56 @@ const parser = new Parser({
   },
 });
 
+function formatPubDateWIB(rawDate) {
+  if (!rawDate) return 'Waktu tidak tercantum';
+  const parsed = new Date(rawDate);
+  if (Number.isNaN(parsed.getTime())) return 'Waktu tidak tercantum';
+
+  const datePart = new Intl.DateTimeFormat('id-ID', {
+    timeZone: 'Asia/Jakarta',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(parsed);
+
+  const timePart = new Intl.DateTimeFormat('id-ID', {
+    timeZone: 'Asia/Jakarta',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
+    .format(parsed)
+    .replace('.', ':');
+
+  return `${datePart}, ${timePart} WIB`;
+}
+
+function isArticleFresh(rawDate) {
+  if (!rawDate) return true; // Tetap loloskan jika feed tidak menyertakan tag tanggal
+  const parsed = new Date(rawDate);
+  if (Number.isNaN(parsed.getTime())) return true;
+
+  const ageMs = Date.now() - parsed.getTime();
+  return ageMs <= MAX_AGE_HOURS * 60 * 60 * 1000;
+}
+
 function extractImageFromRssItem(item) {
-  // 1. Cek enclosure (standar RSS untuk gambar)
-  if (item.enclosure?.url && /\.(jpg|jpeg|png|webp)|image/i.test(item.enclosure.type || item.enclosure.url)) {
+  if (
+    item.enclosure?.url &&
+    /\.(jpg|jpeg|png|webp)|image/i.test(item.enclosure.type || item.enclosure.url)
+  ) {
     return item.enclosure.url;
   }
 
-  // 2. Cek media:content
   if (Array.isArray(item.mediaContent) && item.mediaContent.length > 0) {
     const mediaUrl = item.mediaContent[0]?.$?.url;
     if (mediaUrl) return mediaUrl;
   }
 
-  // 3. Cek media:thumbnail
   if (item.mediaThumbnail?.$?.url) {
     return item.mediaThumbnail.$.url;
   }
 
-  // 4. Cari tag <img src="..."> pertama di dalam HTML content/description
   const htmlContent = item['content:encoded'] || item.content || '';
   const imgMatch = htmlContent.match(/<img[^>]+src=["']([^"']+)["']/i);
   if (imgMatch && imgMatch[1] && imgMatch[1].startsWith('http')) {
@@ -57,7 +92,6 @@ export async function fetchOgImage(articleUrl) {
     });
     if (!res.ok) return null;
 
-    // Baca sebagian awal HTML (head) agar hemat bandwidth & cepat
     const html = (await res.text()).slice(0, 35000);
     const ogMatch =
       html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) ||
@@ -84,18 +118,22 @@ export async function fetchNewCandidates(maxBatchSize = 25) {
     RSS_FEEDS.map(async (feed) => {
       const parsed = await parser.parseURL(feed.url);
       const items = (parsed.items || []).slice(0, 4);
-      return items.map((item) => ({
-        source: feed.name,
-        title: (item.title || '').trim(),
-        link: (item.link || item.guid || '').trim(),
-        imageUrl: extractImageFromRssItem(item),
-        snippet: (item.contentSnippet || item.content || '')
-          .replace(/<[^>]*>/g, ' ')
-          .replace(/\s+/g, ' ')
-          .trim()
-          .slice(0, 350),
-        pubDate: item.isoDate || item.pubDate || '',
-      }));
+      return items.map((item) => {
+        const rawDate = item.isoDate || item.pubDate || '';
+        return {
+          source: feed.name,
+          title: (item.title || '').trim(),
+          link: (item.link || item.guid || '').trim(),
+          imageUrl: extractImageFromRssItem(item),
+          snippet: (item.contentSnippet || item.content || '')
+            .replace(/<[^>]*>/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .slice(0, 350),
+          rawDate,
+          publishedAt: formatPubDateWIB(rawDate),
+        };
+      });
     })
   );
 
@@ -106,6 +144,10 @@ export async function fetchNewCandidates(maxBatchSize = 25) {
       if (isLinkSeen(item.link)) continue;
 
       newlyDiscoveredLinks.push(item.link);
+
+      // Lewati artikel lama (> 24 jam) tapi tetap catat link-nya agar tidak dicek ulang
+      if (!isArticleFresh(item.rawDate)) continue;
+
       candidates.push(item);
     }
   }

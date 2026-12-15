@@ -13,15 +13,16 @@ export async function sendNewsToChannel(article) {
   const title = escapeHtml(article.title);
   const summary = escapeHtml(article.summary);
   const source = escapeHtml(article.source);
+  const publishedAt = escapeHtml(article.publishedAt || 'Baru saja');
   const link = article.link;
 
   const message =
     `<b>[${category}] ${title}</b>\n\n` +
     `${summary}\n\n` +
     `Sumber: <b>${source}</b>\n` +
+    `Rilis: <i>${publishedAt}</i>\n` +
     `<a href="${link}">Buka Tautan Asli</a>`;
 
-  // Coba kirim dengan gambar (sendPhoto) jika imageUrl tersedia
   if (article.imageUrl) {
     try {
       const photoRes = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto`, {
@@ -38,13 +39,11 @@ export async function sendNewsToChannel(article) {
       if (photoRes.ok) {
         return;
       }
-      // Jika Telegram menolak URL gambar (misalnya hotlink protection/SVG), lanjut fallback ke sendMessage
     } catch {
       // Lanjut fallback ke sendMessage
     }
   }
 
-  // Fallback kirim pesan teks biasa
   const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
